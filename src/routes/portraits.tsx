@@ -35,9 +35,19 @@ function PortraitsPage() {
   }, [data, gender, hair, query])
   const genderFilters = ['全部', ...(facets?.category_options || []).filter((item) => item.category_type === 'gender').map((item) => item.name)]
   const hairFilters = ['全部', ...(facets?.category_options || []).filter((item) => item.category_type === 'hair_length').map((item) => item.name)]
+  const genderCount = (filter: string) => {
+    if (!facets || filter === '全部') return facets?.total ?? data.length
+    const optionCount = facets.category_options?.find((item) => item.category_type === 'gender' && item.name === filter)?.image_count ?? 0
+    if (optionCount > 0) return optionCount
+    // Older catalog data may not have category links yet. Aggregate the
+    // existing portrait categories such as "男生・黄种人" as a fallback.
+    return Object.entries(facets.categories || {})
+      .filter(([name]) => name === filter || name.startsWith(`${filter}・`))
+      .reduce((sum, [, count]) => sum + count, 0)
+  }
   const countFor = (filter: string, group: 'gender' | 'hair') => group === 'hair'
     ? filter === '全部' ? (facets?.total ?? data.length) : (facets?.hair_lengths[filter] ?? data.filter((item) => item.发长 === filter).length)
-    : filter === '全部' ? (facets?.total ?? data.length) : (facets?.category_options?.find((item) => item.category_type === 'gender' && item.name === filter)?.image_count ?? 0)
+    : genderCount(filter)
   const loadMoreRef = useRef<HTMLDivElement | null>(null)
   useEffect(() => {
     const target = loadMoreRef.current
