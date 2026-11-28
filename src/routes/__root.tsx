@@ -24,6 +24,16 @@ function RootLayout() {
             </div>
             <RecipeDock />
           </main>
+          <footer className="border-t border-border/60 px-4 py-3 text-center text-xs text-muted-foreground sm:px-6 md:px-8">
+            <a
+              href="https://beian.miit.gov.cn/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="transition-colors hover:text-foreground hover:underline"
+            >
+              粤ICP备2026193161号-1
+            </a>
+          </footer>
         </SidebarInset>
       </SidebarProvider>
       <Toaster />
