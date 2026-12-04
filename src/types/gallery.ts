@@ -40,6 +40,7 @@ export interface CostumeItem {
   selectedView?: string
   一级分类?: '现实' | '二次元'
   id: string
+  categoryIds?: number[]
   分类: string
   服装名称: string
   标签: string[]

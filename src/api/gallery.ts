@@ -207,6 +207,7 @@ export function mapCostumeItem(item: GalleryItemResponse): CostumeItem {
   return {
     source: 'upload',
     id: item.id,
+    categoryIds: item.category_ids,
     分类: item.category,
     服装名称: item.title,
     标签: item.tags,

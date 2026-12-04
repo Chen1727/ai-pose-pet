@@ -27,9 +27,12 @@ function CostumesPage() {
   const [selectedUrl, setSelectedUrl] = useState('')
   const filtered = useMemo(() => data.filter((item) => {
     if (season !== '全部' && !`${item.分类} ${item.标签.join(' ')}`.includes(season)) return false
-    if (gender !== '全部' && !`${item.分类} ${item.标签.join(' ')}`.includes(gender)) return false
+    if (gender !== '全部') {
+      const genderCategory = facets?.category_options?.find((option) => option.category_type === 'gender' && option.name === gender)
+      if (!genderCategory || !item.categoryIds?.includes(genderCategory.id)) return false
+    }
     return !query.trim() || `${item.服装名称} ${item.分类} ${item.标签.join(' ')} ${item.关键词}`.toLocaleLowerCase('zh-CN').includes(query.trim().toLocaleLowerCase('zh-CN'))
-  }), [data, gender, query, season])
+  }), [data, facets, gender, query, season])
   const seasonOptions = ['全部', ...(facets?.category_options || []).filter((item) => item.category_type === 'season').map((item) => item.name)]
   const genderOptions = ['全部', ...(facets?.category_options || []).filter((item) => item.category_type === 'gender').map((item) => item.name)]
   const seasonCounts = useMemo(() => Object.fromEntries(seasonOptions.map((item) => [item, item === '全部' ? (facets?.total ?? data.length) : (facets?.seasons[item] ?? 0)])), [data.length, facets, seasonOptions])
