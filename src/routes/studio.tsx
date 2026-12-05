@@ -51,6 +51,8 @@ import {
   detectComfyUi,
   doubaoHas2KLimit,
   isOfficialArkBaseUrl,
+  isOfficialGeminiBaseUrl,
+  isOfficialOpenAiBaseUrl,
   fileToDataUrl,
   fetchComfyObjectInfo,
   parseComfyWorkflowNodes,
@@ -1159,7 +1161,8 @@ function StudioPage() {
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="native">Native (:generateContent)</SelectItem>
-                          <SelectItem value="openai_chat">OpenAI Chat (/v1/chat/completions)</SelectItem>
+                          {!isOfficialGeminiBaseUrl(providerCfg.baseUrl || providerMeta.defaultBaseUrl) &&
+                            <SelectItem value="openai_chat">OpenAI Chat (/v1/chat/completions)</SelectItem>}
                         </SelectContent>
                       </Select>
                     </Field>
@@ -1215,10 +1218,12 @@ function StudioPage() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="images_edits_json">/v1/images/edits (JSON)</SelectItem>
-                          <SelectItem value="responses">/v1/responses</SelectItem>
-                          <SelectItem value="chat">/v1/chat/completions</SelectItem>
                           <SelectItem value="images_edits">/v1/images/edits (Multipart)</SelectItem>
+                          {!isOfficialOpenAiBaseUrl(providerCfg.baseUrl || providerMeta.defaultBaseUrl) && <>
+                            <SelectItem value="images_edits_json">/v1/images/edits (JSON)</SelectItem>
+                            <SelectItem value="responses">/v1/responses</SelectItem>
+                            <SelectItem value="chat">/v1/chat/completions</SelectItem>
+                          </>}
                         </SelectContent>
                       </Select>
                     </Field>

@@ -10,10 +10,13 @@ import {
   buildRecipePrompt,
   COMFYUI_WORKFLOW_TEMPLATES,
   currentDoubaoModel,
+  currentGptImageModel,
   DEFAULT_COMFY_PRESET,
   doubaoHas2KLimit,
   generateCharacterImage,
   isOfficialArkBaseUrl,
+  isOfficialGeminiBaseUrl,
+  isOfficialOpenAiBaseUrl,
   resumeComfyTask,
   ComfyTaskError,
   ComfySubmissionRejectedError,
@@ -110,7 +113,7 @@ const DEFAULT_API_CONFIG: ApiConfig = {
     },
   },
   gptParams: {
-    endpointMode: 'images_edits_json',
+    endpointMode: 'images_edits',
     size: '1024x1536',
     quality: 'high',
     inputFidelity: 'high',
@@ -188,6 +191,19 @@ function mergeStoredConfig(raw: unknown): ApiConfig {
   const qwenProvider = qwenUsesLegacyTranslationModel
     ? { ...storedQwen, model: 'qwen-image-2.1-pro', customModel: '' }
     : storedQwen
+  const gptProvider = { ...DEFAULT_API_CONFIG.providers.gpt, ...obj.providers?.gpt }
+  const officialGpt = isOfficialOpenAiBaseUrl(gptProvider.baseUrl || DEFAULT_API_CONFIG.providers.gpt.baseUrl)
+  if (officialGpt) {
+    if (gptProvider.model === 'custom') gptProvider.customModel = currentGptImageModel(gptProvider.customModel)
+    else gptProvider.model = currentGptImageModel(gptProvider.model)
+  }
+  const gptParams = { ...DEFAULT_API_CONFIG.gptParams, ...obj.gptParams }
+  if (officialGpt) gptParams.endpointMode = 'images_edits'
+  const geminiProvider = { ...DEFAULT_API_CONFIG.providers.gemini, ...obj.providers?.gemini }
+  const geminiParams = { ...DEFAULT_API_CONFIG.geminiParams, ...obj.geminiParams }
+  if (isOfficialGeminiBaseUrl(geminiProvider.baseUrl || DEFAULT_API_CONFIG.providers.gemini.baseUrl)) {
+    geminiParams.endpointMode = 'native'
+  }
   const storedDoubao = { ...DEFAULT_API_CONFIG.providers.doubao, ...obj.providers?.doubao }
   const ark = isOfficialArkBaseUrl(storedDoubao.baseUrl || DEFAULT_API_CONFIG.providers.doubao.baseUrl)
   const doubaoProvider = { ...storedDoubao }
@@ -201,7 +217,6 @@ function mergeStoredConfig(raw: unknown): ApiConfig {
   const doubaoParams = { ...DEFAULT_API_CONFIG.doubaoParams, ...obj.doubaoParams }
   const selectedDoubaoModel = doubaoProvider.model === 'custom' ? doubaoProvider.customModel : doubaoProvider.model
   if (ark && doubaoHas2KLimit(selectedDoubaoModel) && doubaoParams.size === '4K') doubaoParams.size = '2K'
-  // v3 起服务端 CORS 代理默认关闭，仅在切换到 Qwen / Doubao 时自动关联开启
   const useProxy =
     storedVer < 3
       ? shouldEnableProxyByDefault(activeProvider)
@@ -212,14 +227,14 @@ function mergeStoredConfig(raw: unknown): ApiConfig {
     activeProvider,
     useProxy,
     providers: {
-      gemini: { ...DEFAULT_API_CONFIG.providers.gemini, ...obj.providers?.gemini },
-      gpt: { ...DEFAULT_API_CONFIG.providers.gpt, ...obj.providers?.gpt },
+      gemini: geminiProvider,
+      gpt: gptProvider,
       qwen: qwenProvider,
       doubao: doubaoProvider,
       comfyui: comfy.provider,
     },
-    gptParams: { ...DEFAULT_API_CONFIG.gptParams, ...obj.gptParams },
-    geminiParams: { ...DEFAULT_API_CONFIG.geminiParams, ...obj.geminiParams },
+    gptParams,
+    geminiParams,
     qwenParams: { ...DEFAULT_API_CONFIG.qwenParams, ...obj.qwenParams },
     doubaoParams,
     comfyuiParams: comfy.params,
@@ -580,6 +595,12 @@ export function StudioProvider({ children }: { children: ReactNode }) {
         if (updated.model === 'custom') updated.customModel = currentDoubaoModel(updated.customModel)
         else updated.model = currentDoubaoModel(updated.model)
       }
+      const officialGpt = provider === 'gpt' && isOfficialOpenAiBaseUrl(updated.baseUrl || DEFAULT_API_CONFIG.providers.gpt.baseUrl)
+      if (officialGpt) {
+        if (updated.model === 'custom') updated.customModel = currentGptImageModel(updated.customModel)
+        else updated.model = currentGptImageModel(updated.model)
+      }
+      const officialGemini = provider === 'gemini' && isOfficialGeminiBaseUrl(updated.baseUrl || DEFAULT_API_CONFIG.providers.gemini.baseUrl)
       const selectedModel = updated.model === 'custom' ? updated.customModel : updated.model
       return {
         ...prev,
@@ -587,16 +608,26 @@ export function StudioProvider({ children }: { children: ReactNode }) {
         doubaoParams: ark && doubaoHas2KLimit(selectedModel) && prev.doubaoParams.size === '4K'
           ? { ...prev.doubaoParams, size: '2K' }
           : prev.doubaoParams,
+        gptParams: officialGpt ? { ...prev.gptParams, endpointMode: 'images_edits' } : prev.gptParams,
+        geminiParams: officialGemini ? { ...prev.geminiParams, endpointMode: 'native' } : prev.geminiParams,
       }
     })
   }
 
   const updateGptParams = (patch: Partial<GptParams>) => {
-    setApiConfig((prev) => ({ ...prev, gptParams: { ...prev.gptParams, ...patch } }))
+    setApiConfig((prev) => ({ ...prev, gptParams: {
+      ...prev.gptParams, ...patch,
+      ...(isOfficialOpenAiBaseUrl(prev.providers.gpt.baseUrl || DEFAULT_API_CONFIG.providers.gpt.baseUrl)
+        ? { endpointMode: 'images_edits' as const } : {}),
+    } }))
   }
 
   const updateGeminiParams = (patch: Partial<GeminiParams>) => {
-    setApiConfig((prev) => ({ ...prev, geminiParams: { ...prev.geminiParams, ...patch } }))
+    setApiConfig((prev) => ({ ...prev, geminiParams: {
+      ...prev.geminiParams, ...patch,
+      ...(isOfficialGeminiBaseUrl(prev.providers.gemini.baseUrl || DEFAULT_API_CONFIG.providers.gemini.baseUrl)
+        ? { endpointMode: 'native' as const } : {}),
+    } }))
   }
 
   const updateQwenParams = (patch: Partial<QwenParams>) => {

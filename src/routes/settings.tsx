@@ -260,7 +260,7 @@ function SettingsPage() {
 
           <Field
             label="服务端 CORS 代理 (/api/proxy)"
-            hint="默认关闭（浏览器直连）；切换到阿里云百炼 (Qwen) 或火山方舟 (Doubao) 时会自动开启。仅支持白名单域名（可通过服务端环境变量 PROXY_ALLOWED_ORIGINS 扩展）"
+            hint="阿里云百炼与火山方舟默认经本站代理；OpenAI、Google 需确保请求线路可达。代理只支持白名单域名（服务端变量 PROXY_ALLOWED_HOSTS）"
           >
             <div className="flex h-9 items-center justify-between rounded-xl border bg-background px-3">
               <span className="text-xs text-muted-foreground">

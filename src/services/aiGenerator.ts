@@ -34,9 +34,9 @@ export const PROVIDER_META: Record<
     defaultBaseUrl: 'https://generativelanguage.googleapis.com',
     docUrl: 'https://ai.google.dev/gemini-api/docs/image-generation',
     models: [
+      { value: 'gemini-2.5-flash-image', label: 'gemini-2.5-flash-image' },
       { value: 'gemini-3.1-flash-image-preview', label: 'gemini-3.1-flash-image-preview' },
       { value: 'gemini-3-pro-image-preview', label: 'gemini-3-pro-image-preview' },
-      { value: 'gemini-2.5-flash-image', label: 'gemini-2.5-flash-image' },
       { value: 'gemini-2.5-flash-image-preview', label: 'gemini-2.5-flash-image-preview' },
       { value: 'custom', label: '自定义模型 ID' },
     ],
@@ -48,12 +48,10 @@ export const PROVIDER_META: Record<
     defaultBaseUrl: 'https://api.openai.com/v1',
     docUrl: 'https://platform.openai.com/docs/guides/image-generation',
     models: [
-      { value: 'gpt-image-2.5', label: 'gpt-image-2.5' },
       { value: 'gpt-image-2.5-sunburst', label: 'gpt-image-2.5-sunburst' },
       { value: 'gpt-image-2.5-flare', label: 'gpt-image-2.5-flare' },
       { value: 'gpt-image-2', label: 'gpt-image-2' },
       { value: 'gpt-image-1.5', label: 'gpt-image-1.5' },
-      { value: 'gpt-image-1', label: 'gpt-image-1' },
       { value: 'custom', label: '自定义模型 ID' },
     ],
   },
@@ -117,6 +115,26 @@ export function currentDoubaoModel(model: string): string {
 export function isOfficialArkBaseUrl(baseUrl: string): boolean {
   const host = baseUrl.trim().match(/^https?:\/\/([^/:?#]+)/i)?.[1]?.toLowerCase()
   return /^ark\.[a-z0-9-]+\.volces\.com$/.test(host || '')
+}
+
+export function isOfficialOpenAiBaseUrl(baseUrl: string): boolean {
+  return /^https?:\/\/api\.openai\.com(?::\d+)?(?:\/|$)/i.test(baseUrl.trim())
+}
+
+export function isOfficialGeminiBaseUrl(baseUrl: string): boolean {
+  return /^https?:\/\/generativelanguage\.googleapis\.com(?::\d+)?(?:\/|$)/i.test(baseUrl.trim())
+}
+
+export function currentGptImageModel(model: string): string {
+  return model === 'gpt-image-2.5' || model === 'gpt-image-1' ? 'gpt-image-2.5-sunburst' : model
+}
+
+function imageDataUrl(base64: string): string {
+  const mime = base64.startsWith('/9j/') ? 'image/jpeg'
+    : base64.startsWith('UklGR') ? 'image/webp'
+    : base64.startsWith('R0lGOD') ? 'image/gif'
+    : 'image/png'
+  return `data:${mime};base64,${base64}`
 }
 
 export function doubaoHas2KLimit(model: string): boolean {
@@ -481,15 +499,16 @@ export async function testProviderConnection(provider: ImageProviderId, config: 
   const apiKey = endpoint.apiKey.trim()
   if (!apiKey) throw new Error('请先填写 API Key')
   const baseUrl = (endpoint.baseUrl.trim() || PROVIDER_META[provider].defaultBaseUrl).replace(/\/+$/, '')
+  const officialGemini = provider === 'gemini' && isOfficialGeminiBaseUrl(baseUrl)
   const paths: Record<Exclude<ImageProviderId, 'comfyui'>, string> = {
-    gemini: '/v1beta/models',
+    gemini: officialGemini || config.geminiParams.endpointMode === 'native' ? '/v1beta/models' : '/v1/models',
     gpt: '/v1/models',
     qwen: '/compatible-mode/v1/models',
     doubao: '/api/v3/models',
   }
   const path = paths[provider]
   const url = `${baseUrl}${baseUrl.endsWith(path.replace(/\/models$/, '')) ? '/models' : path}`
-  const headers = new Headers(provider === 'gemini'
+  const headers = new Headers(officialGemini || (provider === 'gemini' && config.geminiParams.endpointMode === 'native')
     ? { 'x-goog-api-key': apiKey }
     : { Authorization: `Bearer ${apiKey}` })
   const controller = new AbortController()
@@ -516,14 +535,14 @@ export async function testProviderConnection(provider: ImageProviderId, config: 
 
 function extractUniversalImage(json: any): string | null {
   // 1. OpenAI / Doubao Seedream standard: data[0].b64_json or data[0].url
-  if (json?.data?.[0]?.b64_json) return `data:image/png;base64,${json.data[0].b64_json}`
+  if (json?.data?.[0]?.b64_json) return imageDataUrl(json.data[0].b64_json)
   if (json?.data?.[0]?.url) return json.data[0].url
 
   // 2. OpenAI Responses API output[].result
   if (Array.isArray(json?.output)) {
     for (const item of json.output) {
       if (item?.type === 'image_generation_call' && item?.result) {
-        return `data:image/png;base64,${item.result}`
+        return imageDataUrl(item.result)
       }
     }
   }
@@ -1744,12 +1763,18 @@ export async function generateCharacterImage(params: {
   // an image model and DashScope rejects it with a generic URL error.
   const model = provider === 'qwen' && /^qwen-mt-/i.test(requestedModel)
     ? 'qwen-image-2.1-pro'
-    : requestedModel
+    : provider === 'gpt' && isOfficialOpenAiBaseUrl(pCfg.baseUrl || PROVIDER_META.gpt.defaultBaseUrl)
+      ? currentGptImageModel(requestedModel)
+      : requestedModel
   if (provider !== 'comfyui' && !model) {
     throw new Error('请选择或填写有效的模型名称')
   }
 
   const baseUrl = (pCfg.baseUrl.trim() || PROVIDER_META[provider].defaultBaseUrl).replace(/\/+$/, '')
+  const officialGpt = provider === 'gpt' && isOfficialOpenAiBaseUrl(baseUrl)
+  const gptMode = officialGpt ? 'images_edits' : config.gptParams.endpointMode
+  const officialGemini = provider === 'gemini' && isOfficialGeminiBaseUrl(baseUrl)
+  const geminiMode = officialGemini ? 'native' : config.geminiParams.endpointMode
 
   if (provider === 'comfyui') {
     return generateWithComfyUi({ recipe, prompt, config, baseUrl, apiKey, onProgress, onSubmitting: params.onSubmitting, onSubmitted: params.onSubmitted, signal: params.signal })
@@ -1765,8 +1790,8 @@ export async function generateCharacterImage(params: {
     config.sendStitchedSheet ||
     provider === 'qwen' ||
     (provider === 'doubao' && isOfficialArkBaseUrl(baseUrl)) ||
-    (provider === 'gemini' && config.geminiParams.endpointMode === 'native') ||
-    (provider === 'gpt' && config.gptParams.endpointMode === 'images_edits')
+    (provider === 'gemini' && geminiMode === 'native') ||
+    (provider === 'gpt' && gptMode === 'images_edits')
 
   const imageRefs = await Promise.all(rawSources.map((src) =>
     needBase64 || isLocalOnlyImage(src) ? srcToPngDataUrl(src) : toPublicHttpsUrl(src)
@@ -1791,8 +1816,8 @@ export async function generateCharacterImage(params: {
     const g = config.gptParams
     const v1 = baseUrl.endsWith('/v1') ? baseUrl : `${baseUrl}/v1`
 
-    if (g.endpointMode === 'images_edits_json') {
-      // OpenAI 最新 /v1/images/edits JSON 协议：直接传 images: [{ image_url: "https://..." }]，无需上传文件流！
+    if (gptMode === 'images_edits_json') {
+      // 第三方兼容接口可选的 JSON 图片编辑协议。
       const payload: Record<string, any> = {
         model,
         prompt,
@@ -1800,7 +1825,7 @@ export async function generateCharacterImage(params: {
       }
       if (g.size !== 'auto') payload.size = g.size
       if (g.quality !== 'auto') payload.quality = g.quality
-      if (g.inputFidelity) payload.input_fidelity = g.inputFidelity
+      if (model === 'gpt-image-1.5' && g.inputFidelity) payload.input_fidelity = g.inputFidelity
       if (g.background !== 'auto') payload.background = g.background
       if (g.outputFormat) payload.output_format = g.outputFormat
       if (g.moderation !== 'auto') payload.moderation = g.moderation
@@ -1818,7 +1843,7 @@ export async function generateCharacterImage(params: {
         config.useProxy
       )
       json = await res.json()
-    } else if (g.endpointMode === 'images_edits') {
+    } else if (gptMode === 'images_edits') {
       // 传统 /v1/images/edits (multipart/form-data 二进制文件上传)
       const fd = new FormData()
       fd.append('model', model)
@@ -1828,7 +1853,7 @@ export async function generateCharacterImage(params: {
       })
       if (g.size !== 'auto') fd.append('size', g.size)
       if (g.quality !== 'auto') fd.append('quality', g.quality)
-      if (g.inputFidelity) fd.append('input_fidelity', g.inputFidelity)
+      if (model === 'gpt-image-1.5' && g.inputFidelity) fd.append('input_fidelity', g.inputFidelity)
       if (g.background !== 'auto') fd.append('background', g.background)
       if (g.outputFormat) fd.append('output_format', g.outputFormat)
       if (g.moderation !== 'auto') fd.append('moderation', g.moderation)
@@ -1843,7 +1868,7 @@ export async function generateCharacterImage(params: {
         config.useProxy
       )
       json = await res.json()
-    } else if (g.endpointMode === 'responses') {
+    } else if (gptMode === 'responses') {
       // OpenAI Responses API (/v1/responses) 支持直接传 HTTPS image_url 或 Base64
       const inputContent = [
         ...allImageRefs.map((ref) => ({ type: 'input_image', image_url: ref })),
@@ -1853,7 +1878,7 @@ export async function generateCharacterImage(params: {
       if (g.size !== 'auto') toolCfg.size = g.size
       if (g.quality !== 'auto') toolCfg.quality = g.quality
       if (g.background !== 'auto') toolCfg.background = g.background
-      if (g.inputFidelity) toolCfg.input_fidelity = g.inputFidelity
+      if (model === 'gpt-image-1.5' && g.inputFidelity) toolCfg.input_fidelity = g.inputFidelity
       if (g.outputFormat) toolCfg.output_format = g.outputFormat
 
       res = await smartFetch(
@@ -1903,9 +1928,9 @@ export async function generateCharacterImage(params: {
   // =========================================================================
   else if (provider === 'gemini') {
     const gm = config.geminiParams
-    if (gm.endpointMode === 'native') {
+    if (geminiMode === 'native') {
       const root = baseUrl.replace(/\/v1(?:beta)?$/, '')
-      const url = `${root}/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`
+      const url = `${root}/v1beta/models/${encodeURIComponent(model)}:generateContent`
       const parts = [
         ...allImageRefs.map((du) => ({
           inlineData: { mimeType: 'image/png', data: du.split(',')[1] },
@@ -1940,13 +1965,13 @@ export async function generateCharacterImage(params: {
       )
       json = await res.json()
     } else {
-      const v1 = baseUrl.endsWith('/v1') ? baseUrl : `${baseUrl}/v1`
+      const endpoint = `${baseUrl.endsWith('/v1') ? baseUrl : `${baseUrl}/v1`}/chat/completions`
       const content = [
         { type: 'text', text: `${prompt}\n(Output aspect ratio: ${gm.aspectRatio}, resolution: ${gm.imageSize})` },
         ...allImageRefs.map((ref) => ({ type: 'image_url', image_url: { url: ref } })),
       ]
       res = await smartFetch(
-        `${v1}/chat/completions`,
+        endpoint,
         {
           method: 'POST',
           headers: {

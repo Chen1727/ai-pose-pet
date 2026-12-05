@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "test:providers": "node --test tests/providers.test.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
     "proxy": "node server/proxy.mjs"
