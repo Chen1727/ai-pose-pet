@@ -79,11 +79,10 @@ export const PROVIDER_META: Record<
     defaultBaseUrl: 'https://ark.cn-beijing.volces.com',
     docUrl: 'https://www.volcengine.com/docs/82379/1541523',
     models: [
-      { value: 'doubao-seedream-5-0', label: 'doubao-seedream-5-0' },
-      { value: 'doubao-seedream-5-0-lite', label: 'doubao-seedream-5-0-lite' },
-      { value: 'doubao-seedream-4-5-251128', label: 'doubao-seedream-4-5-251128' },
-      { value: 'doubao-seedream-4-0-250828', label: 'doubao-seedream-4-0-250828' },
-      { value: 'doubao-seededit-3-0-i2i-250628', label: 'doubao-seededit-3-0-i2i-250628' },
+      { value: 'doubao-seedream-5-0-pro-260628', label: 'doubao-seedream-5-0-pro-260628' },
+      { value: 'doubao-seedream-5-0-flash-260915', label: 'doubao-seedream-5-0-flash-260915' },
+      { value: 'doubao-seedream-5-5-261028', label: 'doubao-seedream-5-5-261028' },
+      { value: 'doubao-seedream-4-0-260415', label: 'doubao-seedream-4-0-260415' },
       { value: 'custom', label: '自定义模型 ID / Endpoint' },
     ],
   },
@@ -99,6 +98,29 @@ export const PROVIDER_META: Record<
       { value: 'custom', label: '自定义名称（仅用于记录显示）' },
     ],
   },
+}
+
+const LEGACY_DOUBAO_MODELS: Record<string, string> = {
+  'doubao-seedream-5-0': 'doubao-seedream-5-0-pro-260628',
+  'doubao-seedream-5-0-lite': 'doubao-seedream-5-0-pro-260628',
+  'doubao-seedream-5-0-260128': 'doubao-seedream-5-0-pro-260628',
+  'doubao-seedream-5-0-lite-260128': 'doubao-seedream-5-0-pro-260628',
+  'doubao-seedream-4-5-251128': 'doubao-seedream-5-0-pro-260628',
+  'doubao-seedream-4-0-250828': 'doubao-seedream-4-0-260415',
+  'doubao-seededit-3-0-i2i-250628': 'doubao-seedream-5-0-pro-260628',
+}
+
+export function currentDoubaoModel(model: string): string {
+  return LEGACY_DOUBAO_MODELS[model] || model
+}
+
+export function isOfficialArkBaseUrl(baseUrl: string): boolean {
+  const host = baseUrl.trim().match(/^https?:\/\/([^/:?#]+)/i)?.[1]?.toLowerCase()
+  return /^ark\.[a-z0-9-]+\.volces\.com$/.test(host || '')
+}
+
+export function doubaoHas2KLimit(model: string): boolean {
+  return ['doubao-seedream-5-0-pro-260628', 'doubao-seedream-5-0-flash-260915', 'doubao-seedream-5-5-261028'].includes(model)
 }
 
 export const STYLE_PRESETS: Record<string, { label: string; prompt: string }> = {
@@ -1992,6 +2014,9 @@ export async function generateCharacterImage(params: {
   // =========================================================================
   else {
     const db = config.doubaoParams
+    if (isOfficialArkBaseUrl(baseUrl) && doubaoHas2KLimit(model) && db.size === '4K') {
+      throw new Error(`${model} 不支持 4K，请在接口设置中改用 2K`)
+    }
     let endpoint = baseUrl
     if (!endpoint.endsWith('/images/generations')) {
       if (endpoint.endsWith('/api/v3') || endpoint.endsWith('/v1')) {
@@ -2030,6 +2055,9 @@ export async function generateCharacterImage(params: {
       json?.message ||
       json?.code ||
       `请求失败 (HTTP ${res.status})`
+    if (provider === 'doubao' && /ClosedEndpoint|endpoint.*(closed|temporarily unavailable)/i.test(String(errMsg))) {
+      throw new Error(`火山方舟模型 ${model} 的接入点已关闭或暂不可用，请先在方舟控制台开通该模型。${errMsg}`)
+    }
     throw new Error(`[${PROVIDER_META[provider].shortName}] ${errMsg}`)
   }
 

@@ -9,8 +9,11 @@ import { getReferenceGender, isLocalUpload, randomSlot, type RandomScope, type R
 import {
   buildRecipePrompt,
   COMFYUI_WORKFLOW_TEMPLATES,
+  currentDoubaoModel,
   DEFAULT_COMFY_PRESET,
+  doubaoHas2KLimit,
   generateCharacterImage,
+  isOfficialArkBaseUrl,
   resumeComfyTask,
   ComfyTaskError,
   ComfySubmissionRejectedError,
@@ -185,6 +188,19 @@ function mergeStoredConfig(raw: unknown): ApiConfig {
   const qwenProvider = qwenUsesLegacyTranslationModel
     ? { ...storedQwen, model: 'qwen-image-2.1-pro', customModel: '' }
     : storedQwen
+  const storedDoubao = { ...DEFAULT_API_CONFIG.providers.doubao, ...obj.providers?.doubao }
+  const ark = isOfficialArkBaseUrl(storedDoubao.baseUrl || DEFAULT_API_CONFIG.providers.doubao.baseUrl)
+  const doubaoProvider = { ...storedDoubao }
+  if (ark) {
+    if (doubaoProvider.model === 'custom') doubaoProvider.customModel = currentDoubaoModel(doubaoProvider.customModel)
+    else doubaoProvider.model = currentDoubaoModel(doubaoProvider.model)
+  } else if (currentDoubaoModel(doubaoProvider.model) !== doubaoProvider.model) {
+    doubaoProvider.customModel = doubaoProvider.model
+    doubaoProvider.model = 'custom'
+  }
+  const doubaoParams = { ...DEFAULT_API_CONFIG.doubaoParams, ...obj.doubaoParams }
+  const selectedDoubaoModel = doubaoProvider.model === 'custom' ? doubaoProvider.customModel : doubaoProvider.model
+  if (ark && doubaoHas2KLimit(selectedDoubaoModel) && doubaoParams.size === '4K') doubaoParams.size = '2K'
   // v3 起服务端 CORS 代理默认关闭，仅在切换到 Qwen / Doubao 时自动关联开启
   const useProxy =
     storedVer < 3
@@ -199,13 +215,13 @@ function mergeStoredConfig(raw: unknown): ApiConfig {
       gemini: { ...DEFAULT_API_CONFIG.providers.gemini, ...obj.providers?.gemini },
       gpt: { ...DEFAULT_API_CONFIG.providers.gpt, ...obj.providers?.gpt },
       qwen: qwenProvider,
-      doubao: { ...DEFAULT_API_CONFIG.providers.doubao, ...obj.providers?.doubao },
+      doubao: doubaoProvider,
       comfyui: comfy.provider,
     },
     gptParams: { ...DEFAULT_API_CONFIG.gptParams, ...obj.gptParams },
     geminiParams: { ...DEFAULT_API_CONFIG.geminiParams, ...obj.geminiParams },
     qwenParams: { ...DEFAULT_API_CONFIG.qwenParams, ...obj.qwenParams },
-    doubaoParams: { ...DEFAULT_API_CONFIG.doubaoParams, ...obj.doubaoParams },
+    doubaoParams,
     comfyuiParams: comfy.params,
   }
 }
@@ -557,16 +573,22 @@ export function StudioProvider({ children }: { children: ReactNode }) {
   }
 
   const updateProviderConfig = (provider: ImageProviderId, patch: Partial<ProviderEndpointConfig>) => {
-    setApiConfig((prev) => ({
-      ...prev,
-      providers: {
-        ...prev.providers,
-        [provider]: {
-          ...prev.providers[provider],
-          ...patch,
-        },
-      },
-    }))
+    setApiConfig((prev) => {
+      const updated = { ...prev.providers[provider], ...patch }
+      const ark = provider === 'doubao' && isOfficialArkBaseUrl(updated.baseUrl || DEFAULT_API_CONFIG.providers.doubao.baseUrl)
+      if (ark) {
+        if (updated.model === 'custom') updated.customModel = currentDoubaoModel(updated.customModel)
+        else updated.model = currentDoubaoModel(updated.model)
+      }
+      const selectedModel = updated.model === 'custom' ? updated.customModel : updated.model
+      return {
+        ...prev,
+        providers: { ...prev.providers, [provider]: updated },
+        doubaoParams: ark && doubaoHas2KLimit(selectedModel) && prev.doubaoParams.size === '4K'
+          ? { ...prev.doubaoParams, size: '2K' }
+          : prev.doubaoParams,
+      }
+    })
   }
 
   const updateGptParams = (patch: Partial<GptParams>) => {
