@@ -1758,11 +1758,13 @@ export async function generateCharacterImage(params: {
   // 判断当前请求是否需要转换为本地 Base64：
   // 1) 用户显式选择了 base64 模式
   // 2) 或者勾选了「附带三合一 Canvas 合成图」（本地动态绘制无公网 URL）
-  // 3) 或者使用 Gemini Native 原生接口 / OpenAI multipart/form-data 模式
+  // 3) 官方火山方舟/百炼接口，避免服务端下载图库图片 URL 超时
+  // 4) 或者使用 Gemini Native 原生接口 / OpenAI multipart/form-data 模式
   const needBase64 =
     config.imagePassMode === 'base64' ||
     config.sendStitchedSheet ||
     provider === 'qwen' ||
+    (provider === 'doubao' && isOfficialArkBaseUrl(baseUrl)) ||
     (provider === 'gemini' && config.geminiParams.endpointMode === 'native') ||
     (provider === 'gpt' && config.gptParams.endpointMode === 'images_edits')
 

@@ -1469,7 +1469,7 @@ function StudioPage() {
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="url">自动（本地转 Base64）</SelectItem>
+                          <SelectItem value="url">自动（官方火山/百炼参考图转 Base64）</SelectItem>
                           <SelectItem value="base64">Base64</SelectItem>
                         </SelectContent>
                       </Select>

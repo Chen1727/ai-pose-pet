@@ -252,7 +252,7 @@ function SettingsPage() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="url">自动（本地图片转 Base64，公网图片用 URL）</SelectItem>
+                <SelectItem value="url">自动（官方火山/百炼参考图转 Base64，其余公网图用 URL）</SelectItem>
                 <SelectItem value="base64">转 Base64 编码传输</SelectItem>
               </SelectContent>
             </Select>
